@@ -15,198 +15,6 @@
 #include <sys/time.h>
 #include <unistd.h>
 
-static void set_feed_error(FeedRecord *feed, const char *err) {
-  if(!feed) return;
-  size_t len = err ? strlen(err) : 0u;
-  char *copy = malloc(len + 1u);
-  if(copy) {
-    if(len > 0u) memcpy(copy, err, len);
-    copy[len] = '\0';
-  }
-  free(feed->last_error);
-  feed->last_error = copy;
-}
-
-static size_t ingest_parsed_feed_items(OyezEngine *engine, FeedRecord *feed, const ParsedFeed *parsed) {
-  size_t inserted = 0;
-  for(size_t i = 0; i < parsed->item_count; ++i) {
-    const ParsedFeedItem *it = &parsed->items[i];
-    int ins = 0;
-    uint64_t pub_ms = parse_timestamp_ms(it->published_at);
-    if(pub_ms == 0u) pub_ms = (uint64_t)wall_time_ms();
-    if(engine_ingest_article(engine,
-                             feed->id,
-                             it->guid,
-                             it->title,
-                             it->url,
-                             it->author,
-                             it->summary,
-                             it->content_html,
-                             it->published_at,
-                             pub_ms,
-                             it->image_url,
-                             (const char *const *)it->categories,
-                             it->category_count,
-                             NULL,
-                             &ins) == 0 &&
-       ins) {
-      inserted++;
-    }
-  }
-  feed->fetch_count++;
-  feed->last_fetched_ms = wall_time_ms();
-  engine->total_bandit_pulls++;
-  set_feed_error(feed, "");
-  return inserted;
-}
-
-int engine_refresh_feed(OyezEngine *engine, uint32_t feed_id, size_t *out_inserted) {
-  if(out_inserted) *out_inserted = 0;
-  if(!engine) return -1;
-  FeedRecord *feed = (FeedRecord *)engine_find_feed(engine, feed_id);
-  if(!feed) return -1;
-
-  Buffer raw;
-  if(http_fetch_url(feed->feed_url, &raw) != 0) {
-    feed->error_count++;
-    set_feed_error(feed, "fetch_failed");
-    return -1;
-  }
-
-  ParsedFeed parsed;
-  if(feed_parse(raw.data, raw.len, feed->site_url, &parsed) != 0) {
-    buffer_free(&raw);
-    feed->error_count++;
-    set_feed_error(feed, "parse_failed");
-    return -1;
-  }
-  buffer_free(&raw);
-
-  size_t inserted = ingest_parsed_feed_items(engine, feed, &parsed);
-  feed_free(&parsed);
-  if(out_inserted) *out_inserted = inserted;
-  return 0;
-}
-
-size_t engine_poll_all(OyezEngine *engine, size_t max_feeds) {
-  return engine_poll_concurrent(engine, max_feeds, 8u);
-}
-
-typedef struct {
-  OyezEngine *engine;
-  const uint32_t *feed_ids;
-  size_t limit;
-  size_t next_idx;
-  size_t total_inserted;
-  pthread_mutex_t idx_lock;
-  pthread_mutex_t eng_lock;
-} PollPool;
-
-static void *poll_worker_main(void *arg) {
-  PollPool *pool = (PollPool *)arg;
-  for(;;) {
-    pthread_mutex_lock(&pool->idx_lock);
-    size_t slot = pool->next_idx;
-    if(slot >= pool->limit) {
-      pthread_mutex_unlock(&pool->idx_lock);
-      break;
-    }
-    pool->next_idx++;
-    size_t idx = pool->feed_ids ? (size_t)(pool->feed_ids[slot] - 1u) : slot;
-    if(idx >= pool->engine->feed_count) {
-      pthread_mutex_unlock(&pool->idx_lock);
-      continue;
-    }
-    const char *feed_url = pool->engine->feeds[idx].feed_url;
-    const char *site_url = pool->engine->feeds[idx].site_url;
-    pthread_mutex_unlock(&pool->idx_lock);
-
-    Buffer raw;
-    if(http_fetch_url(feed_url, &raw) != 0) {
-      pthread_mutex_lock(&pool->eng_lock);
-      pool->engine->feeds[idx].error_count++;
-      set_feed_error(&pool->engine->feeds[idx], "fetch_failed");
-      pool->engine->total_bandit_pulls++;
-      pthread_mutex_unlock(&pool->eng_lock);
-      continue;
-    }
-
-    ParsedFeed parsed;
-    if(feed_parse(raw.data, raw.len, site_url, &parsed) != 0) {
-      buffer_free(&raw);
-      pthread_mutex_lock(&pool->eng_lock);
-      pool->engine->feeds[idx].error_count++;
-      set_feed_error(&pool->engine->feeds[idx], "parse_failed");
-      pool->engine->total_bandit_pulls++;
-      pthread_mutex_unlock(&pool->eng_lock);
-      continue;
-    }
-    buffer_free(&raw);
-
-    pthread_mutex_lock(&pool->eng_lock);
-    pool->total_inserted += ingest_parsed_feed_items(pool->engine, &pool->engine->feeds[idx], &parsed);
-    pthread_mutex_unlock(&pool->eng_lock);
-
-    feed_free(&parsed);
-  }
-  return NULL;
-}
-
-static size_t run_poll_pool(OyezEngine *engine,
-                            const uint32_t *feed_ids,
-                            size_t limit,
-                            size_t thread_count) {
-  if(!engine || limit == 0) return 0;
-  if(thread_count == 0) thread_count = 1u;
-  if(thread_count > 16u) thread_count = 16u;
-  if(thread_count > limit) thread_count = limit;
-
-  PollPool pool;
-  memset(&pool, 0, sizeof(pool));
-  pool.engine = engine;
-  pool.feed_ids = feed_ids;
-  pool.limit = limit;
-  pthread_mutex_init(&pool.idx_lock, NULL);
-  pthread_mutex_init(&pool.eng_lock, NULL);
-
-  pthread_t threads[16];
-  for(size_t t = 0; t < thread_count; ++t) {
-    pthread_create(&threads[t], NULL, poll_worker_main, &pool);
-  }
-  for(size_t t = 0; t < thread_count; ++t) {
-    pthread_join(threads[t], NULL);
-  }
-
-  pthread_mutex_destroy(&pool.idx_lock);
-  pthread_mutex_destroy(&pool.eng_lock);
-  return pool.total_inserted;
-}
-
-size_t engine_poll_concurrent(OyezEngine *engine, size_t max_feeds, size_t thread_count) {
-  if(!engine || engine->feed_count == 0) return 0;
-  size_t limit = (max_feeds > 0 && max_feeds < engine->feed_count) ? max_feeds : engine->feed_count;
-  return run_poll_pool(engine, NULL, limit, thread_count);
-}
-
-size_t engine_poll_bandit_auto(OyezEngine *engine, size_t batch_size, size_t thread_count) {
-  if(!engine) return 0;
-  size_t inserted = 0;
-  if(engine->feed_count > 0 && batch_size > 0) {
-    if(batch_size > 64u) batch_size = 64u;
-    BanditFeedPriority prio[64];
-    size_t selected = engine_bandit_select_feeds(engine, prio, batch_size);
-    if(selected > 0) {
-      uint32_t fids[64];
-      for(size_t i = 0; i < selected; ++i) fids[i] = prio[i].feed_id;
-      inserted = run_poll_pool(engine, fids, selected, thread_count);
-    }
-  }
-  engine_evaluate_all_automation_rules(engine);
-  engine->last_auto_cycle_ms = wall_time_ms();
-  engine->auto_cycles_completed++;
-  return inserted;
-}
-
 static void url_decode_Component(const char *src, size_t len, char *dst, size_t cap) {
   size_t out = 0;
   for(size_t i = 0; i < len && out + 1u < cap; ++i) {
@@ -2375,6 +2183,28 @@ static int handle_articles_search(ServerContext *ctx,
   return 0;
 }
 
+static const char article_path_prefix[] = "/api/v1/articles/";
+
+/* The router has already matched the prefix. Return the suffix after the ID. */
+static const char *parse_article_id(const char *path, uint32_t *out_id) {
+  const char *p = path + sizeof(article_path_prefix) - 1u;
+  if(*p < '0' || *p > '9') return NULL;
+  uint32_t id = 0;
+  while(*p >= '0' && *p <= '9') {
+    unsigned digit = (unsigned)(*p++ - '0');
+    if(id > (UINT32_MAX - digit) / 10u) return NULL;
+    id = id * 10u + digit;
+  }
+  *out_id = id;
+  return p;
+}
+
+static int respond_not_found(int *out_status, Buffer *out_json) {
+  *out_status = 404;
+  buffer_text(out_json, "{\"error\":\"not_found\"}");
+  return 0;
+}
+
 static int handle_article_by_id(ServerContext *ctx,
                                 const char *path,
                                 const char *qs,
@@ -2383,15 +2213,19 @@ static int handle_article_by_id(ServerContext *ctx,
                                 int *out_status,
                                 Buffer *out_json) {
   (void)qs; (void)body; (void)body_len;
+  uint32_t id;
+  const char *suffix = parse_article_id(path, &id);
+  if(!suffix) return respond_not_found(out_status, out_json);
+  int similar = strcmp(suffix, "/similar") == 0;
+  if(*suffix && !similar) return respond_not_found(out_status, out_json);
   OyezEngine *eng = ctx->engine;
-  uint32_t id = (uint32_t)strtoul(path + 17u, NULL, 10);
   const ArticleRecord *a = engine_get_article_by_id(eng, id);
   if(!a) {
     *out_status = 404;
     buffer_text(out_json, "{\"error\":\"article_not_found\"}");
     return 0;
   }
-  if(strstr(path + 17u, "/similar") != NULL) {
+  if(similar) {
     const ArticleRecord *dups[16];
     uint32_t dists[16];
     size_t n = engine_find_near_duplicates(eng, id, 18u, dups, dists, 16u);
@@ -2419,13 +2253,10 @@ static int handle_article_enrich(ServerContext *ctx,
                                  int *out_status,
                                  Buffer *out_json) {
   (void)qs;
-  if(strstr(path + 17u, "/enrich") == NULL) {
-    *out_status = 404;
-    buffer_text(out_json, "{\"error\":\"not_found\"}");
-    return 0;
-  }
+  uint32_t id;
+  const char *suffix = parse_article_id(path, &id);
+  if(!suffix || strcmp(suffix, "/enrich") != 0) return respond_not_found(out_status, out_json);
   OyezEngine *eng = ctx->engine;
-  uint32_t id = (uint32_t)strtoul(path + 17u, NULL, 10);
   const ArticleRecord *a = engine_get_article_by_id(eng, id);
   if(!a) {
     *out_status = 404;
@@ -2646,8 +2477,8 @@ static const HttpRoute k_http_routes[] = {
   {"GET", "/api/v1/appliance", 0, 0, NULL, handle_appliance},
   {"GET", "/api/v1/machine", 0, 0, NULL, handle_appliance},
   {"GET", "/api/v1/articles", 0, 0, NULL, handle_articles_search},
-  {"GET", "/api/v1/articles/", 1, 0, NULL, handle_article_by_id},
-  {"POST", "/api/v1/articles/", 1, 1, NULL, handle_article_enrich},
+  {"GET", article_path_prefix, 1, 0, NULL, handle_article_by_id},
+  {"POST", article_path_prefix, 1, 1, NULL, handle_article_enrich},
   {"POST", "/api/v1/extract", 0, 1, NULL, handle_extract},
   {"POST", "/api/v1/tokenize", 0, 0, NULL, handle_tokenize}
 };
@@ -2660,7 +2491,7 @@ static const HttpRoute *find_http_route(const char *method,
   if(!method || !target || !out_path || out_path_cap == 0) return NULL;
   const char *qmark = strchr(target, '?');
   size_t path_len = qmark ? (size_t)(qmark - target) : strlen(target);
-  if(path_len >= out_path_cap) path_len = out_path_cap - 1u;
+  if(path_len >= out_path_cap) return NULL;
   memcpy(out_path, target, path_len);
   out_path[path_len] = '\0';
   while(path_len > 1u && out_path[path_len - 1u] == '/') {
@@ -2681,6 +2512,20 @@ static const HttpRoute *find_http_route(const char *method,
   return NULL;
 }
 
+static int dispatch_http_route(const HttpRoute *route,
+                               ServerContext *ctx,
+                               const char *path,
+                               const char *qs,
+                               const char *body,
+                               size_t body_len,
+                               int *out_status,
+                               Buffer *out_json) {
+  buffer_init(out_json);
+  *out_status = 200;
+  if(!route) return respond_not_found(out_status, out_json);
+  return route->handler(ctx, path, qs, body, body_len, out_status, out_json);
+}
+
 int http_handle_request(ServerContext *ctx,
                         const char *method,
                         const char *target,
@@ -2689,19 +2534,10 @@ int http_handle_request(ServerContext *ctx,
                         int *out_status,
                         Buffer *out_json) {
   if(!ctx || !method || !target || !out_status || !out_json) return -1;
-  buffer_init(out_json);
-  *out_status = 200;
-
   char path[512];
   const char *qs = "";
   const HttpRoute *route = find_http_route(method, target, path, sizeof(path), &qs);
-  if(route && route->handler) {
-    return route->handler(ctx, path, qs, body, body_len, out_status, out_json);
-  }
-
-  *out_status = 404;
-  buffer_text(out_json, "{\"error\":\"not_found\"}");
-  return 0;
+  return dispatch_http_route(route, ctx, path, qs, body, body_len, out_status, out_json);
 }
 
 static const char *status_reason(int code) {
@@ -2897,14 +2733,15 @@ void http_serve_client(ServerContext *ctx, int client) {
     size_t body_len = expected_body;
 
     char route_path[512];
-    const HttpRoute *matched = find_http_route(method, target, route_path, sizeof(route_path), NULL);
+    const char *qs = "";
+    const HttpRoute *matched = find_http_route(method, target, route_path, sizeof(route_path), &qs);
     int is_write = (matched && matched->is_write) ? 1 : 0;
     if(is_write) engine_write_lock(ctx->engine);
     else engine_read_lock(ctx->engine);
 
     int status = 200;
     Buffer payload;
-    http_handle_request(ctx, method, target, body, body_len, &status, &payload);
+    dispatch_http_route(matched, ctx, route_path, qs, body, body_len, &status, &payload);
 
     engine_unlock(ctx->engine);
 

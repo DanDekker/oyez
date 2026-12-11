@@ -1,20 +1,20 @@
 # Implementation notes
 
-Oyez combines a production-oriented feed and search pipeline with an experimental mathematical analytics layer, implemented in strict first-party ISO C99 (`-std=c99 -Wall -Wextra -Werror -Wpedantic -O3`) with zero compiler builtins or C11/C23/GNU extensions. This page distinguishes exact finite constructions from numerical summaries so the output can be interpreted correctly.
+Oyez combines a production-oriented feed and search pipeline with an experimental mathematical analytics layer. Both the normal and sanitizer builds enforce ISO C99 with `-std=c99 -pedantic-errors`. Oyez uses POSIX APIs for sockets, threads, and clocks. This page distinguishes exact finite constructions from numerical summaries so the output can be interpreted correctly.
 
 ## System map
 
 | Module | Source | Responsibility |
 | --- | --- | --- |
-| Umbrella header and static archive | [`oyez.h`](../src/oyez.h), `build/liboyez.a` | Single-header C/C++ public API surface (`extern "C"` compatible) and static library target (`make lib`) |
+| Umbrella header and static archive | [`oyez.h`](../src/oyez.h), `build/liboyez.a` | Public C99 API and static library target (`make lib`) |
 | Core, hashing, and numerical math | [`core.h`](../src/core.h), [`core.c`](../src/core.c) | Buffers, JSON escaping, clocks, hashing, 128-bit limb multiplication, SWAR bit operations, and IEEE-754 binary64 transcendental math (`f64_sqrt`, `f64_ln`, `f64_exp`, `f64_atan`, `f64_cos`) |
 | Checksums and wire format | [`checksum.h`](../src/checksum.h), [`checksum.c`](../src/checksum.c), [`wire.h`](../src/wire.h) | CRC-32, SHA-256, and little-endian binary encoding |
 | Tokenizers | [`token.h`](../src/token.h), [`token.c`](../src/token.c), [`m1_tokenizer.h`](../src/m1_tokenizer.h), [`m1_tokenizer.c`](../src/m1_tokenizer.c) | Byte-level BPE and the fixed-vocabulary M1 pre-segmenter |
 | Parsing and extraction | [`markup.h`](../src/markup.h), [`markup.c`](../src/markup.c) | RSS, Atom, RDF, and JSON Feed parsing; readability scoring; HTML-to-Markdown conversion |
 | Ontology and analytics | [`ontology.h`](../src/ontology.h), [`ontology.c`](../src/ontology.c) | Finite-poset operations, ideal algebra, exact sieves, graph and topological summaries, and numerical models |
-| Feed catalog | [`catalog.h`](../src/catalog.h), [`catalog.c`](../src/catalog.c) | Curated source metadata across regions and subject areas |
+| Feed catalog and polling | [`catalog.c`](../src/catalog.c), [`feed_poll.c`](../src/feed_poll.c) | Curated source metadata and workers that fetch, parse, and ingest feeds |
 | Search engine | [`index_engine.h`](../src/index_engine.h), [`index_engine.c`](../src/index_engine.c) | In-memory BM25+ index, snapshots, filters, similarity search, clustering, ranking, and watchpoints |
-| HTTP server and CLI | [`http_server.h`](../src/http_server.h), [`http_server.c`](../src/http_server.c), [`main.c`](../src/main.c) | HTTP/1.1 API, embedded console, polling workers, and command-line entry points |
+| HTTP server and CLI | [`http_server.h`](../src/http_server.h), [`http_server.c`](../src/http_server.c), [`main.c`](../src/main.c) | HTTP/1.1 API, embedded console, and command-line entry points |
 
 ## Categorical model
 
