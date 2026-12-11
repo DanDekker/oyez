@@ -1108,7 +1108,7 @@ static const CatalogEntry k_catalog[] = {
     {"Google AI Blog", "https://blog.google/innovation-and-ai/technology/ai/rss/", "https://blog.google/innovation-and-ai/technology/ai/", "ai", REGION_NORTH_AMERICA, "US", "Google AI Research", "en", "official", "Product and research announcements on Gemini models, multimodal systems and applied AI"},
 
     /* =========================================================================
-     * 35. AI/ML LABS, UNIVERSITIES & INTERNATIONAL ORGANIZATIONS (LIVE-CHECKED)
+     * 37. AI/ML LABS, UNIVERSITIES & INTERNATIONAL ORGANIZATIONS (LIVE-CHECKED)
      * ========================================================================= */
     {"Vector Institute", "https://vectorinstitute.ai/feed/", "https://vectorinstitute.ai", "ai", REGION_NORTH_AMERICA, "CA", "Canada", "en", "academic", "Vector Institute machine learning, deep learning and AI policy"},
     {"CIFAR", "https://cifar.ca/feed/", "https://cifar.ca", "ai", REGION_NORTH_AMERICA, "CA", "Canada", "en", "academic", "CIFAR research programs on AI, neuroscience, quantum and society"},
@@ -1184,6 +1184,28 @@ static const CatalogEntry k_catalog[] = {
     {"UNODC", "https://www.unodc.org/unodc/en/feed/press-releases.xml", "https://www.unodc.org", "human-rights", REGION_GLOBAL, "INT", "Multilateral", "en", "official", "Drugs, crime, corruption and terrorism prevention"},
     {"International Committee of the Red Cross", "https://www.icrc.org/en/rss/general", "https://www.icrc.org/en", "human-rights", REGION_GLOBAL, "INT", "Multilateral", "en", "official", "Humanitarian law, conflict response and protection"},
     {"Against Malaria Foundation", "https://www.againstmalaria.com/News.ashx", "https://www.againstmalaria.com", "human-rights", REGION_GLOBAL, "INT", "Multilateral", "en", "independent", "Malaria prevention and bednet distribution"},
+
+    /* =========================================================================
+     * 38. ML SUB-DISCIPLINES, AI SAFETY RESEARCH & APPLIED AI PRACTICE
+     * ========================================================================= */
+    /* Additional Machine Learning Sub-Disciplines (arXiv Streams) */
+    {"arXiv stat.ME - Statistics Methodology Preprints", "https://rss.arxiv.org/rss/stat.ME", "https://arxiv.org/list/stat.ME/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Statistical methodology, missing-data estimation, causal inference workflows and measurement error"},
+    {"arXiv stat.AP - Applied Statistics Preprints", "https://rss.arxiv.org/rss/stat.AP", "https://arxiv.org/list/stat.AP/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Applied statistics, Bayesian modelling, spatial statistics and reproducible data analysis"},
+    {"arXiv cs.SI - Social and Information Networks Preprints", "https://rss.arxiv.org/rss/cs.SI", "https://arxiv.org/list/cs.SI/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Network science, graph neural networks, diffusion dynamics and information cascade modelling"},
+    {"arXiv cs.GT - Game Theory and Multiagent Learning Preprints", "https://rss.arxiv.org/rss/cs.GT", "https://arxiv.org/list/cs.GT/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Game-theoretic learning, mechanism design, equilibrium computation and multiagent RL"},
+    {"arXiv cs.MA - Multiagent Systems Preprints", "https://rss.arxiv.org/rss/cs.MA", "https://arxiv.org/list/cs.MA/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Coordination protocols, emergent behaviour, auctions and cooperative agent systems"},
+    {"arXiv math.OC - Optimization and Control Preprints", "https://rss.arxiv.org/rss/math.OC", "https://arxiv.org/list/math.OC/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Convex and nonconvex optimization, optimal control and differentiable solvers for ML"},
+    {"arXiv eess.AS - Audio and Speech Processing Preprints", "https://rss.arxiv.org/rss/eess.AS", "https://arxiv.org/list/eess.AS/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Speech recognition, speaker separation, audio generation and music information retrieval"},
+    {"arXiv eess.IV - Image and Video Processing Preprints", "https://rss.arxiv.org/rss/eess.IV", "https://arxiv.org/list/eess.IV/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Visual signal processing, video understanding, enhancement and generative imaging"},
+
+    /* AI Safety, Alignment and Rationality Research */
+    {"LessWrong - Rationality and AI Safety Discussion", "https://www.lesswrong.com/feed.xml", "https://www.lesswrong.com", "ai", REGION_GLOBAL, "US", "AI Safety Community", "en", "independent", "Technical AI alignment, rationalist epistemics, oversight and corrigibility discussions"},
+    {"AI Alignment Forum - Technical Alignment Research", "https://www.alignmentforum.org/feed.xml", "https://www.alignmentforum.org", "ai", REGION_GLOBAL, "US", "AI Safety Community", "en", "academic", "Community technical research on alignment, evals, interpretability and scalable oversight"},
+
+    /* Applied AI Practice, Engineering Education and Data Science */
+    {"MarkTechPost - Machine Learning Engineering Tutorials", "https://www.marktechpost.com/feed/", "https://www.marktechpost.com", "ai", REGION_GLOBAL, "US", "ML Engineering Blog", "en", "specialist", "Step-by-step LLM, RAG, agent and neural network implementation tutorials with runnable code"},
+    {"Towards AI - Applied AI and Machine Learning Blog", "https://www.towardsai.net/feed", "https://www.towardsai.net", "ai", REGION_GLOBAL, "US", "Applied AI Blog", "en", "specialist", "Applied AI research summaries, tool reviews and large-scale ML experiment write-ups"},
+    {"MIT Technology Review - Artificial Intelligence Topic", "https://www.technologyreview.com/topic/artificial-intelligence/feed/", "https://www.technologyreview.com/topic/artificial-intelligence/", "ai", REGION_NORTH_AMERICA, "US", "Emerging Tech", "en", "academic", "AI-specific coverage of capability, regulation, labour impact and deployment risk"},
 
 };
 
