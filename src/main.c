@@ -14,7 +14,7 @@ static void print_usage(FILE *out) {
         "  search <query> [category]  Search indexed articles via BM25+ & presheaf fibers\n"
         "  extract <html_or_url>      Extract readable content and domain entities\n"
         "  tokenize <text>            Encode text with the M1 BPE tokenizer\n"
-        "  api <path> [json_body]     Execute any HTTP API endpoint in-process\n"
+        "  api <path> [json_body]     Run a GET or POST API route in-process\n"
         "  automate [batch]           Evaluate watchpoints and optionally poll feeds\n"
         "  weather                    Show weather diagnostics\n"
         "  stats                      Show engine statistics\n"
@@ -88,6 +88,8 @@ static int run_bench(void) {
       "Artificial intelligence neural network open source kernel linux",
       "NOAA NHC Hurricane Category 4 Tornado Warning Solar Flare X-Class USGS M7.2"};
 
+  const char *published_at = "2026-11-03T00:00:00Z";
+  uint64_t published_ms = parse_timestamp_ms(published_at);
   size_t N = 2000u;
   uint64_t t0 = monotonic_ns();
   for(size_t i = 0; i < N; ++i) {
@@ -109,8 +111,8 @@ static int run_bench(void) {
                           "Oyez Bureau",
                           title,
                           body,
-                          "2026-11-03T00:00:00Z",
-                          1762128000000ULL + i,
+                          published_at,
+                          published_ms,
                           "",
                           NULL,
                           0,
@@ -132,7 +134,7 @@ static int run_bench(void) {
     aq.category = (i & 1u) ? "knowledge-economy" : "public-affairs";
     aq.use_category_morphism = 1;
     aq.limit = 25u;
-    aq.offset = i % 8u; /* Vary offset across 16 distinct queries to measure both cold BM25 and hot cache */
+    aq.offset = (i / 2u) % 8u; /* Use each of the eight offsets with both queries. */
     SearchResponse res;
     engine_search(&eng, &aq, &res);
     total_hits += res.total;
@@ -299,15 +301,19 @@ static void cli_runtime_free(CliRuntime *rt) {
   engine_free(&rt->eng);
 }
 
-static int cmd_serve(CliRuntime *rt, int argc, char **argv) {
+static int run_serve(int argc, char **argv) {
   uint16_t port = 8787u;
   const char *port_arg = argc > 2 ? argv[2] : getenv("PORT");
   if(port_arg && (argc > 2 || port_arg[0]) && !parse_port(port_arg, &port)) {
     fprintf(stderr, "Invalid port: %s (expected 1-65535)\n", port_arg);
     return 2;
   }
-  ServerContext ctx = {&rt->eng, &rt->tok, rt->snap_path, port};
-  return http_server_listen(&ctx);
+  CliRuntime rt;
+  cli_runtime_init(&rt);
+  ServerContext ctx = {&rt.eng, &rt.tok, rt.snap_path, port};
+  int rc = http_server_listen(&ctx);
+  cli_runtime_free(&rt);
+  return rc;
 }
 
 static int cmd_seed(CliRuntime *rt, int argc, char **argv) {
@@ -618,7 +624,6 @@ typedef struct {
 } CliCommand;
 
 static const CliCommand k_cli_commands[] = {
-  {"serve", cmd_serve},
   {"seed", cmd_seed},
   {"poll", cmd_poll},
   {"search", cmd_search},
@@ -657,22 +662,15 @@ int main(int argc, char **argv) {
   if(strcmp(cmd, "bench") == 0) {
     return run_bench();
   }
+  if(strcmp(cmd, "serve") == 0) {
+    return run_serve(argc, argv);
+  }
 
   const CliCommand *entry = find_cli_command(cmd);
   if(!entry) {
     fprintf(stderr, "Unknown command: %s\n\n", cmd);
     print_usage(stderr);
     return 2;
-  }
-
-  /* Validate port before initializing the engine snapshot when running 'serve'. */
-  if(strcmp(cmd, "serve") == 0) {
-    uint16_t port = 8787u;
-    const char *port_arg = argc > 2 ? argv[2] : getenv("PORT");
-    if(port_arg && (argc > 2 || port_arg[0]) && !parse_port(port_arg, &port)) {
-      fprintf(stderr, "Invalid port: %s (expected 1-65535)\n", port_arg);
-      return 2;
-    }
   }
 
   CliRuntime rt;
