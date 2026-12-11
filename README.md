@@ -10,7 +10,7 @@ Oyez collects RSS, Atom, and JSON feeds, extracts article text, and indexes it f
 
 ## What it does
 
-- **Collect:** seed a catalog of 750 feeds and poll sources for articles.
+- **Collect:** seed a catalog of 541 feeds and poll sources for articles.
 - **Search:** query a BM25+ index, filter by topic and region, and find similar articles using SimHash.
 - **Explore:** inspect topic, geographic, entity, and temporal summaries through the API or embedded console.
 - **Experiment:** use watchpoint rules, feed scheduling, tokenization, finite-poset and ideal-algebra constructions, and numerical models.
@@ -21,7 +21,7 @@ Oyez collects RSS, Atom, and JSON feeds, extracts article text, and indexes it f
 You need a POSIX environment, `make`, and a compiler that accepts `-std=c99`. The program links only the system pthread library (`-lpthread`), implementing its own IEEE-754 floating-point, transcendental, hashing, and 128-bit arithmetic routines in pure C99. Plaintext `http://` feeds are fetched directly by the first-party C99 HTTP/1.1 socket client; `https://` feed fetching uses `curl` on `PATH` and network access.
 
 ```sh
-git clone https://github.com/DanDekker/oyez.git
+git clone "$REPOSITORY_URL" oyez
 cd oyez
 make                 # builds build/liboyez.a, build/oyez, and build/test_oyez
 make test            # runs the test suite
@@ -137,3 +137,5 @@ The example seeds feed definitions only, so it prints `0 matches` until articles
 | Tests | [test_oyez.c](tests/test_oyez.c) |
 
 The [implementation notes](docs/implementation-notes.md) distinguish exact finite constructions from exploratory numerical diagnostics and describe the underlying data structures.
+
+Set `REPOSITORY_URL` to the clone URL of your checkout before running the clone command.
