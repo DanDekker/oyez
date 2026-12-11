@@ -1025,7 +1025,7 @@ static const CatalogEntry k_catalog[] = {
 
 
     /* =========================================================================
-     * 33. VERIFIED EXPANSION FEEDS III (LIVE-CHECKED)
+     * 35. VERIFIED EXPANSION FEEDS V (LIVE-CHECKED)
      * ========================================================================= */
     {"Le Soleil Senegal", "https://lesoleil.sn/feed/", "https://lesoleil.sn", "politics", REGION_AFRICA, "SN", "Senegal", "fr", "national-record", "Senegalese national news, governance and West African affairs"},
     {"Lusaka Times", "https://www.lusakatimes.com/feed/", "https://www.lusakatimes.com", "politics", REGION_AFRICA, "ZM", "Zambia", "en", "independent", "Zambian politics, mining economy and society"},
@@ -1081,6 +1081,31 @@ static const CatalogEntry k_catalog[] = {
     {"Daily Observer Antigua", "https://antiguaobserver.com/feed/", "https://antiguaobserver.com", "politics", REGION_LATIN_AMERICA, "AG", "Antigua & Barbuda", "en", "national-record", "Antiguan and OECS politics and Caribbean affairs"},
     {"St Lucia Times", "https://www.stluciatimes.com/feed/", "https://www.stluciatimes.com", "politics", REGION_LATIN_AMERICA, "LC", "Saint Lucia", "en", "national-record", "Saint Lucian and OECS politics, society and economy"},
     {"IKON Mongolia", "https://ikon.mn/rss", "https://ikon.mn", "politics", REGION_EAST_ASIA, "MN", "Mongolia", "mn", "national-record", "Mongolian national news, mining and politics"},
+
+    /* =========================================================================
+     * 36. AI RESEARCH JOURNALS, PREPRINT DISCIPLINES & APPLIED ML FIELDS
+     * ========================================================================= */
+    /* Peer-Reviewed Machine Learning & AI Journals */
+    {"Journal of Machine Learning Research (JMLR)", "https://www.jmlr.org/jmlr.xml", "https://www.jmlr.org", "ai", REGION_GLOBAL, "INT", "ML Research Journal", "en", "academic", "Peer-reviewed machine learning papers and proceedings on theory, algorithms, optimization and generalization"},
+    {"Nature Machine Intelligence", "https://www.nature.com/natmachintell.rss", "https://www.nature.com/natmachintell/", "ai", REGION_EUROPE, "GB", "Nature Portfolio Journals", "en", "academic", "ML, robotics and AI research with review and analysis articles from the Nature portfolio"},
+    {"npj Digital Medicine - AI in Clinical Care", "https://www.nature.com/npjdigitalmed.rss", "https://www.nature.com/npjdigitalmed/", "ai", REGION_EUROPE, "GB", "Nature Portfolio Journals", "en", "academic", "Clinical machine learning, digital diagnostics, medical imaging AI and health data governance"},
+
+    /* Additional arXiv Disciplines Feeding Machine Learning Research */
+    {"arXiv cs.NE - Neural Networks and Deep Learning Preprints", "https://rss.arxiv.org/rss/cs.NE", "https://arxiv.org/list/cs.NE/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Neural architecture design, backpropagation theory, spiking networks and optimization for deep learning"},
+    {"arXiv cs.SE - AI for Software Engineering Preprints", "https://rss.arxiv.org/rss/cs.SE", "https://arxiv.org/list/cs.SE/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "LLM-based code generation, automated program repair, repository-level agents and software testing"},
+    {"arXiv cs.CY - Computers and Society Preprints", "https://rss.arxiv.org/rss/cs.CY", "https://arxiv.org/list/cs.CY/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "AI fairness, labor and governance impacts, computational social science and responsible AI"},
+    {"arXiv cs.DS - Data Structures and Algorithmic Foundations", "https://rss.arxiv.org/rss/cs.DS", "https://arxiv.org/list/cs.DS/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Streaming algorithms, dynamic graph learning, sublinear computation and data-centric ML theory"},
+    {"arXiv cs.IT - Information Theory and Learning Preprints", "https://rss.arxiv.org/rss/cs.IT", "https://arxiv.org/list/cs.IT/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Coding, compression, channel estimation and information-theoretic limits on learning"},
+    {"arXiv math.ST - Statistics and Learning Theory Preprints", "https://rss.arxiv.org/rss/math.ST", "https://arxiv.org/list/math.ST/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Statistical learning theory, high-dimensional asymptotics, bootstrap and minimax inference"},
+    {"arXiv eess.SP - Signal Processing for Machine Learning", "https://rss.arxiv.org/rss/eess.SP", "https://arxiv.org/list/eess.SP/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Spectral methods, source separation, time-series modeling and signal reconstruction with learning"},
+    {"arXiv q-bio.BM - Biomolecules and Computational Biology", "https://rss.arxiv.org/rss/q-bio.BM", "https://arxiv.org/list/q-bio.BM/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Protein structure prediction, molecular dynamics and generative models for drug discovery"},
+    {"arXiv q-fin.ST - Financial Statistics and Quantitative ML", "https://rss.arxiv.org/rss/q-fin.ST", "https://arxiv.org/list/q-fin.ST/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Statistical arbitrage, deep learning for markets, risk modeling and time-series finance"},
+    {"arXiv physics.comp-ph - Computational Physics Preprints", "https://rss.arxiv.org/rss/physics.comp-ph", "https://arxiv.org/list/physics.comp-ph/recent", "ai", REGION_GLOBAL, "INT", "Preprint Server", "en", "academic", "Monte Carlo methods, differentiable simulators, lattice models and physics-informed learning"},
+
+    /* Institution & Industry AI Research Streams */
+    {"MIT News - Artificial Intelligence Topic", "https://news.mit.edu/rss/topic/artificial-intelligence2", "https://news.mit.edu/topic/artificial-intelligence2", "ai", REGION_NORTH_AMERICA, "US", "United States", "en", "academic", "MIT AI laboratory breakthroughs in machine learning, robotics and computational cognition"},
+    {"IEEE Spectrum - Artificial Intelligence Topic", "https://spectrum.ieee.org/feeds/topic/artificial-intelligence.rss", "https://spectrum.ieee.org/topic/artificial-intelligence/", "ai", REGION_GLOBAL, "US", "Electrical Engineering", "en", "academic", "AI hardware, neural accelerators, edge inference chips and engineering deployment analysis"},
+    {"Google AI Blog", "https://blog.google/innovation-and-ai/technology/ai/rss/", "https://blog.google/innovation-and-ai/technology/ai/", "ai", REGION_NORTH_AMERICA, "US", "Google AI Research", "en", "official", "Product and research announcements on Gemini models, multimodal systems and applied AI"},
 };
 
 const CatalogEntry *catalog_entries(size_t *out_count) {
