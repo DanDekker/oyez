@@ -10,7 +10,7 @@ Oyez collects RSS, Atom, and JSON feeds, extracts article text, and indexes it f
 
 ## What it does
 
-- **Collect:** seed a catalog of 760 feeds and poll sources for articles.
+- **Collect:** seed a catalog of 835 feeds and poll sources for articles.
 - **Search:** query a BM25+ index, filter by topic and region, and find similar articles using SimHash.
 - **Explore:** inspect topic, geographic, entity, and temporal summaries through the API or embedded console.
 - **Experiment:** use watchpoint rules, feed scheduling, tokenization, finite-poset and ideal-algebra constructions, and numerical models.
