@@ -950,9 +950,9 @@ static void test_engine_search_and_categorical_endpoints(void) {
 
   size_t cat_total = 0;
   catalog_entries(&cat_total);
-  assert(cat_total == 608u);
+  assert(cat_total == 693u);
   size_t seeded = engine_seed_catalog(&eng, NULL, NULL);
-  assert(seeded == 608u);
+  assert(seeded == 693u);
 
   uint32_t f_tw = 0, f_eu = 0;
   CatalogEntry ce_tw = {"Focus Taiwan", "https://focustaiwan.tw/RSS", "https://focustaiwan.tw",
