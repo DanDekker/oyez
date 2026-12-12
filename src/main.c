@@ -575,6 +575,16 @@ static int cmd_tui(CliRuntime *rt, int argc, char **argv) {
          topos.rank_page_diagnostics.euler_e2,
          topos.rank_page_diagnostics.euler_e_inf,
          topos.rank_page_diagnostics.differential_nilpotency_defect);
+  uint32_t ss_e1_total = 0u, ss_e2_total = 0u;
+  for(uint32_t p = 0; p < SPECTRAL_FILTRATION_RANKS; ++p) {
+    for(uint32_t k = 0; k < SPECTRAL_FILTRATION_RANKS; ++k) {
+      ss_e1_total += topos.rank_page_diagnostics.e1_dims[p][k];
+      ss_e2_total += topos.rank_page_diagnostics.e2_dims[p][k];
+    }
+  }
+  printf("  Spectral Pages E1/E2 dim : %u/%u           Constructed Depth   : %u\n",
+         ss_e1_total, ss_e2_total,
+         topos.rank_page_diagnostics.derived_page_depth);
   printf("  Gauss-Bonnet sum K_GB    : %8.6f   Forman/Ollivier Curv : %.2f / %.3f\n",
          topos.ricci_curv.gauss_bonnet_total,
          topos.ricci_curv.forman_mean_curvature,

@@ -4,6 +4,7 @@
 
 #include <ctype.h>
 #include <pthread.h>
+#include <stdlib.h>
 #include <string.h>
 
 static const char *const k_region_slugs[WORLD_REGION_COUNT] = {
@@ -1951,13 +1952,119 @@ double ontology_cheeger_constant(int *out_buser_inequality_holds) {
   return g_cheeger_constant;
 }
 
+/* ---------- Constructed rank-filtration spectral sequence ---------- */
+
+/* Lexicographic comparison of two len-entry vertex tuples. */
+static int ss_tuple_cmp(const uint32_t *a, const uint32_t *b, uint32_t len) {
+  for(uint32_t i = 0u; i < len; ++i) {
+    if(a[i] < b[i]) return -1;
+    if(a[i] > b[i]) return 1;
+  }
+  return 0;
+}
+
+/* Binary search a lexicographically sorted bucket of len-entry chains.
+ * Returns the index of key, or cnt when absent. */
+static uint32_t ss_chain_find(const uint32_t *buk, uint32_t cnt, uint32_t len,
+                              const uint32_t *key) {
+  uint32_t lo = 0u, hi = cnt;
+  while(lo < hi) {
+    uint32_t mid = lo + (hi - lo) / 2u;
+    int c = ss_tuple_cmp(buk + (size_t)mid * (size_t)len, key, len);
+    if(c == 0) return mid;
+    if(c < 0) lo = mid + 1u;
+    else hi = mid;
+  }
+  return cnt;
+}
+
+/* In-place Gauss-Jordan elimination with partial pivoting.  Returns the
+ * number of pivots and writes their column indices into piv_cols (capacity
+ * at least cols).  Constructed differentials carry 0/+-1 entries, so the
+ * tolerance only guards accumulated round-off. */
+static uint32_t ss_rref(double *m, uint32_t rows, uint32_t cols, uint32_t *piv_cols) {
+  uint32_t r = 0u;
+  double scale = 1.0;
+  for(size_t i = 0u; i < (size_t)rows * (size_t)cols; ++i) {
+    double a = m[i] < 0.0 ? -m[i] : m[i];
+    if(a > scale) scale = a;
+  }
+  const double tol = 1e-9 * scale;
+  for(uint32_t c = 0u; c < cols && r < rows; ++c) {
+    uint32_t pr = r;
+    double best = 0.0;
+    for(uint32_t rr = r; rr < rows; ++rr) {
+      double a = m[(size_t)rr * cols + c];
+      if(a < 0.0) a = -a;
+      if(a > best) {
+        best = a;
+        pr = rr;
+      }
+    }
+    if(best <= tol) continue;
+    if(pr != r) {
+      for(uint32_t cc = c; cc < cols; ++cc) {
+        double t = m[(size_t)r * cols + cc];
+        m[(size_t)r * cols + cc] = m[(size_t)pr * cols + cc];
+        m[(size_t)pr * cols + cc] = t;
+      }
+    }
+    double piv = m[(size_t)r * cols + c];
+    for(uint32_t cc = c; cc < cols; ++cc) m[(size_t)r * cols + cc] /= piv;
+    for(uint32_t rr = 0u; rr < rows; ++rr) {
+      if(rr == r) continue;
+      double f = m[(size_t)rr * cols + c];
+      if(f == 0.0) continue;
+      for(uint32_t cc = c; cc < cols; ++cc) {
+        m[(size_t)rr * cols + cc] -= f * m[(size_t)r * cols + cc];
+      }
+    }
+    piv_cols[r] = c;
+    ++r;
+  }
+  return r;
+}
+
+/* Fill the nullity = cols - n_piv null-space basis vectors described by an
+ * RREF from ss_rref.  Basis vector j lives at basis[j * cols + i]. */
+static void ss_nullspace_fill(const double *rref, uint32_t cols,
+                              const uint32_t *piv_cols, uint32_t n_piv,
+                              double *basis) {
+  uint32_t j = 0u;
+  for(uint32_t c = 0u; c < cols; ++c) {
+    int is_pivot = 0;
+    for(uint32_t t = 0u; t < n_piv; ++t) {
+      if(piv_cols[t] == c) {
+        is_pivot = 1;
+        break;
+      }
+    }
+    if(is_pivot) continue;
+    for(uint32_t i = 0u; i < cols; ++i) basis[(size_t)j * cols + i] = 0.0;
+    basis[(size_t)j * cols + c] = 1.0;
+    for(uint32_t t = 0u; t < n_piv; ++t) {
+      basis[(size_t)j * cols + piv_cols[t]] = -rref[(size_t)t * cols + c];
+    }
+    ++j;
+  }
+}
+
 void ontology_rank_page_diagnostic(const double *raw_fiber_counts,
                                    RankPageDiagnostic *out_spectral) {
-  /* Experimental page summary of the rank-filtered nerve (historically named
-   * as a Grothendieck-Leray spectral sequence):
-   * Filters N_k(C) by the categorical height p = rank(u_k) in {0..5} of the
-   * top vertex u_k.  The legacy page fields repeat chi(N(C)); page
-   * differentials and derived pages are not constructed. */
+  /* Constructed Grothendieck-style spectral sequence of the categorical-height
+   * (rank) filtration on the simplicial cochain complex of the nerve N(C):
+   *   F^p C^k   = k-cochains supported on chains whose top vertex u_k has
+   *               categorical height >= p (decreasing, d(F^p) in F^p),
+   *   E_0^{p,q} = F^p C^{p+q} / F^{p+1} C^{p+q}
+   *             = k-cochains on chains of height exactly p (k = p + q),
+   *   d_0       = induced simplicial coboundary inside one stratum,
+   *   E_1^{p,q} = dim H^{p+q}(stratum p, d_0),
+   *   d_1       = snake-lemma connecting homomorphism,
+   *             (d_1 z)(sigma) = (-1)^{k+1} z(sigma \ u_k) on chains sigma of
+   *             height exactly p+1 whose second-to-last vertex u_k has height p,
+   *   E_2^{p,q} = ker d_1 / im d_1, with arrow ranks by exact elimination.
+   * Page tables are indexed [stratum p][cochain degree k]; the standard
+   * complementary degree is q = k - p and d_r maps (p, k) -> (p + r, k + 1). */
   if(!out_spectral) return;
   ontology_init();
   memset(out_spectral, 0, sizeof(*out_spectral));
@@ -1970,38 +2077,164 @@ void ontology_rank_page_diagnostic(const double *raw_fiber_counts,
   double kan[ONTOLOGY_NODE_COUNT];
   ontology_left_kan_extend(raw_fiber_counts, kan);
 
+  uint32_t n_simp[SPECTRAL_FILTRATION_RANKS][SPECTRAL_FILTRATION_RANKS];
+  uint32_t off[SPECTRAL_FILTRATION_RANKS][SPECTRAL_FILTRATION_RANKS];
+  memset(n_simp, 0, sizeof(n_simp));
+  memset(off, 0, sizeof(off));
+
+  /* Pass 1: count every strict chain u0 < ... < uk (k <= 5) of N(C) in the
+   * bucket p = categorical height of its top vertex u_k. */
+  uint32_t total_chains = 0u, total_vertices = 0u;
   for(uint32_t u0 = 0; u0 < ONTOLOGY_NODE_COUNT; ++u0) {
     uint32_t r0 = g_node_rank[u0];
     out_spectral->rank_strata_masks[r0] |= BIT(u0);
-    out_spectral->e0_simplex_counts[r0][0]++;
     out_spectral->e1_stratum_energy[r0] += kan[u0] * kan[u0];
+    ++n_simp[r0][0];
+    ++total_chains;
+    total_vertices += 1u;
 
     uint32_t m1 = g_ontology[u0].upward_mask & ~BIT(u0);
     while(m1) {
       uint32_t u1 = ctz64((uint64_t)m1);
       m1 &= (m1 - 1u);
-      uint32_t r1 = g_node_rank[u1];
-      out_spectral->e0_simplex_counts[r1][1]++;
+      ++n_simp[g_node_rank[u1]][1];
+      ++total_chains;
+      total_vertices += 2u;
       uint32_t m2 = g_ontology[u1].upward_mask & ~BIT(u1);
       while(m2) {
         uint32_t u2 = ctz64((uint64_t)m2);
         m2 &= (m2 - 1u);
-        uint32_t r2 = g_node_rank[u2];
-        out_spectral->e0_simplex_counts[r2][2]++;
+        ++n_simp[g_node_rank[u2]][2];
+        ++total_chains;
+        total_vertices += 3u;
         uint32_t m3 = g_ontology[u2].upward_mask & ~BIT(u2);
         while(m3) {
           uint32_t u3 = ctz64((uint64_t)m3);
           m3 &= (m3 - 1u);
-          uint32_t r3 = g_node_rank[u3];
-          out_spectral->e0_simplex_counts[r3][3]++;
+          ++n_simp[g_node_rank[u3]][3];
+          ++total_chains;
+          total_vertices += 4u;
+          uint32_t m4 = g_ontology[u3].upward_mask & ~BIT(u3);
+          while(m4) {
+            uint32_t u4 = ctz64((uint64_t)m4);
+            m4 &= (m4 - 1u);
+            ++n_simp[g_node_rank[u4]][4];
+            ++total_chains;
+            total_vertices += 5u;
+            uint32_t m5 = g_ontology[u4].upward_mask & ~BIT(u4);
+            while(m5) {
+              uint32_t u5 = ctz64((uint64_t)m5);
+              m5 &= (m5 - 1u);
+              ++n_simp[g_node_rank[u5]][5];
+              ++total_chains;
+              total_vertices += 6u;
+            }
+          }
         }
       }
+    }
+  }
+
+  uint32_t running = 0u;
+  uint32_t counted = 0u;
+  for(uint32_t p = 0u; p < SPECTRAL_FILTRATION_RANKS; ++p) {
+    for(uint32_t k = 0u; k < SPECTRAL_FILTRATION_RANKS; ++k) {
+      off[p][k] = running;
+      running += n_simp[p][k] * (k + 1u); /* offsets count vertices, not chains */
+      counted += n_simp[p][k];
+    }
+  }
+  int ok = (counted == total_chains);
+  uint32_t *chains = (uint32_t *)NULL;
+  if(ok && total_vertices > 0u) {
+    chains = (uint32_t *)malloc((size_t)total_vertices * sizeof(uint32_t));
+    if(!chains) ok = 0;
+  }
+
+  if(ok) {
+    /* Pass 2: fill chain tuples.  The enumeration walks u0 < u1 < ... in
+     * ascending order, so every bucket stays lexicographically sorted. */
+    uint32_t *cursor[SPECTRAL_FILTRATION_RANKS][SPECTRAL_FILTRATION_RANKS];
+    for(uint32_t p = 0u; p < SPECTRAL_FILTRATION_RANKS; ++p) {
+      for(uint32_t k = 0u; k < SPECTRAL_FILTRATION_RANKS; ++k) {
+        cursor[p][k] = chains + (size_t)off[p][k];
+      }
+    }
+    for(uint32_t u0 = 0; u0 < ONTOLOGY_NODE_COUNT; ++u0) {
+      uint32_t p0 = g_node_rank[u0];
+      cursor[p0][0][0] = u0;
+      cursor[p0][0] += 1u;
+      uint32_t m1 = g_ontology[u0].upward_mask & ~BIT(u0);
+      while(m1) {
+        uint32_t u1 = ctz64((uint64_t)m1);
+        m1 &= (m1 - 1u);
+        uint32_t p1 = g_node_rank[u1];
+        cursor[p1][1][0] = u0;
+        cursor[p1][1][1] = u1;
+        cursor[p1][1] += 2u;
+        uint32_t m2 = g_ontology[u1].upward_mask & ~BIT(u1);
+        while(m2) {
+          uint32_t u2 = ctz64((uint64_t)m2);
+          m2 &= (m2 - 1u);
+          uint32_t p2 = g_node_rank[u2];
+          cursor[p2][2][0] = u0;
+          cursor[p2][2][1] = u1;
+          cursor[p2][2][2] = u2;
+          cursor[p2][2] += 3u;
+          uint32_t m3 = g_ontology[u2].upward_mask & ~BIT(u2);
+          while(m3) {
+            uint32_t u3 = ctz64((uint64_t)m3);
+            m3 &= (m3 - 1u);
+            uint32_t p3 = g_node_rank[u3];
+            cursor[p3][3][0] = u0;
+            cursor[p3][3][1] = u1;
+            cursor[p3][3][2] = u2;
+            cursor[p3][3][3] = u3;
+            cursor[p3][3] += 4u;
+            uint32_t m4 = g_ontology[u3].upward_mask & ~BIT(u3);
+            while(m4) {
+              uint32_t u4 = ctz64((uint64_t)m4);
+              m4 &= (m4 - 1u);
+              uint32_t p4 = g_node_rank[u4];
+              cursor[p4][4][0] = u0;
+              cursor[p4][4][1] = u1;
+              cursor[p4][4][2] = u2;
+              cursor[p4][4][3] = u3;
+              cursor[p4][4][4] = u4;
+              cursor[p4][4] += 5u;
+              uint32_t m5 = g_ontology[u4].upward_mask & ~BIT(u4);
+              while(m5) {
+                uint32_t u5 = ctz64((uint64_t)m5);
+                m5 &= (m5 - 1u);
+                uint32_t p5 = g_node_rank[u5];
+                cursor[p5][5][0] = u0;
+                cursor[p5][5][1] = u1;
+                cursor[p5][5][2] = u2;
+                cursor[p5][5][3] = u3;
+                cursor[p5][5][4] = u4;
+                cursor[p5][5][5] = u5;
+                cursor[p5][5] += 6u;
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+
+  /* E_0 tables and the legacy 4-degree simplex counts (identical values). */
+  for(uint32_t p = 0u; p < SPECTRAL_FILTRATION_RANKS; ++p) {
+    for(uint32_t k = 0u; k < SPECTRAL_FILTRATION_RANKS; ++k) {
+      out_spectral->e0_simplices[p][k] = n_simp[p][k];
+      if(k < 4u) out_spectral->e0_simplex_counts[p][k] = n_simp[p][k];
     }
   }
 
   for(int p = 0; p < SPECTRAL_FILTRATION_RANKS; ++p) {
     out_spectral->e1_stratum_energy[p] = fast_sqrt_nr(out_spectral->e1_stratum_energy[p]);
   }
+  /* Legacy page-shaped scalar view, preserved verbatim as the fallback that
+   * remains in the fields when the constructed pages cannot be built. */
   for(int p = 0; p < SPECTRAL_FILTRATION_RANKS; ++p) {
     double prev = (p > 0) ? out_spectral->e1_stratum_energy[p - 1] : 0.0;
     double next = (p + 1 < SPECTRAL_FILTRATION_RANKS) ? out_spectral->e1_stratum_energy[p + 1] : 0.0;
@@ -2012,11 +2245,282 @@ void ontology_rank_page_diagnostic(const double *raw_fiber_counts,
     out_spectral->e_inf_abutment_energy[p] = 0.5 * (out_spectral->e1_stratum_energy[p] + e2_val);
   }
 
-  out_spectral->euler_e0 = g_euler_char;
-  out_spectral->euler_e1 = g_euler_char;
-  out_spectral->euler_e2 = g_euler_char;
-  out_spectral->euler_e_inf = g_euler_char;
-  out_spectral->differential_nilpotency_defect = 0.0;
+  /* dmat[p][k]: induced coboundary d_0 from (p, k) to (p, k+1). */
+  double *dmat[SPECTRAL_FILTRATION_RANKS][SPECTRAL_FILTRATION_RANKS];
+  memset(dmat, 0, sizeof(dmat));
+  uint32_t d0_rank[SPECTRAL_FILTRATION_RANKS][SPECTRAL_FILTRATION_RANKS];
+  memset(d0_rank, 0, sizeof(d0_rank));
+  double d0_sq_norm = 0.0;
+  double d1_coc_norm = 0.0;
+  int pages_ok = ok;
+
+  if(pages_ok) {
+    for(uint32_t p = 1u; p < SPECTRAL_FILTRATION_RANKS && pages_ok; ++p) {
+      for(uint32_t k = 0u; k + 1u <= p && pages_ok; ++k) {
+        uint32_t rows = n_simp[p][k + 1u];
+        uint32_t cols = n_simp[p][k];
+        if(rows == 0u || cols == 0u) continue;
+        double *m = (double *)calloc((size_t)rows * (size_t)cols, sizeof(double));
+        if(!m) {
+          pages_ok = 0;
+          break;
+        }
+        dmat[p][k] = m;
+        const uint32_t *rows_buk = chains + (size_t)off[p][k + 1u];
+        const uint32_t *cols_buk = chains + (size_t)off[p][k];
+        uint32_t facet[6];
+        for(uint32_t r = 0u; r < rows && pages_ok; ++r) {
+          const uint32_t *sig = rows_buk + (size_t)r * (k + 2u);
+          for(uint32_t i = 0u; i <= k; ++i) {
+            uint32_t t = 0u;
+            for(uint32_t v = 0u; v <= k + 1u; ++v) {
+              if(v == i) continue;
+              facet[t++] = sig[v];
+            }
+            uint32_t cidx = ss_chain_find(cols_buk, cols, k + 1u, facet);
+            if(cidx >= cols) {
+              pages_ok = 0; /* a stratum facet must always resolve */
+              break;
+            }
+            m[(size_t)r * cols + cidx] += ((i & 1u) == 0u) ? 1.0 : -1.0;
+          }
+        }
+      }
+    }
+  }
+
+  if(pages_ok) {
+    /* d_0 o d_0 == 0 inside every stratum (exact over 0/+-1 integer matrices). */
+    for(uint32_t p = 1u; p < SPECTRAL_FILTRATION_RANKS; ++p) {
+      for(uint32_t k = 0u; k + 2u <= p; ++k) {
+        uint32_t rows = n_simp[p][k + 2u];
+        uint32_t mid = n_simp[p][k + 1u];
+        uint32_t cols = n_simp[p][k];
+        if(rows == 0u || mid == 0u || cols == 0u) continue;
+        for(uint32_t r = 0u; r < rows; ++r) {
+          for(uint32_t c = 0u; c < cols; ++c) {
+            double acc = 0.0;
+            for(uint32_t t = 0u; t < mid; ++t) {
+              acc += dmat[p][k + 1u][(size_t)r * mid + t] * dmat[p][k][(size_t)t * cols + c];
+            }
+            double a = acc < 0.0 ? -acc : acc;
+            if(a > d0_sq_norm) d0_sq_norm = a;
+          }
+        }
+      }
+    }
+    /* E_1 ranks: rank of d_0 out of (p, k), on copies so dmat stays intact. */
+    for(uint32_t p = 1u; p < SPECTRAL_FILTRATION_RANKS && pages_ok; ++p) {
+      for(uint32_t k = 0u; k + 1u <= p && pages_ok; ++k) {
+        if(!dmat[p][k]) continue;
+        uint32_t rows = n_simp[p][k + 1u];
+        uint32_t cols = n_simp[p][k];
+        double *copy = (double *)malloc((size_t)rows * (size_t)cols * sizeof(double));
+        uint32_t *piv = (uint32_t *)malloc((size_t)cols * sizeof(uint32_t));
+        if(!copy || !piv) {
+          free(copy);
+          free(piv);
+          pages_ok = 0;
+          break;
+        }
+        memcpy(copy, dmat[p][k], (size_t)rows * (size_t)cols * sizeof(double));
+        d0_rank[p][k] = ss_rref(copy, rows, cols, piv);
+        free(piv);
+        free(copy);
+      }
+    }
+  }
+
+  /* Connecting homomorphisms d_1: E_1^{p,q} -> E_1^{p+1,q}. */
+  if(pages_ok) {
+    for(uint32_t p = 0u; p + 1u < SPECTRAL_FILTRATION_RANKS && pages_ok; ++p) {
+      for(uint32_t k = 0u; k <= p && pages_ok; ++k) {
+        uint32_t dom = n_simp[p][k];
+        uint32_t rows_t = n_simp[p + 1u][k + 1u];
+        uint32_t dcols = n_simp[p + 1u][k];
+        if(dom == 0u || rows_t == 0u) {
+          out_spectral->d1_arrow_ranks[p][k] = 0u;
+          continue;
+        }
+        /* Cocycle basis of (p, k): null space of d_0, or the identity when the
+         * stratum carries no (k+1)-chains (trivial differential). */
+        uint32_t nullity = dom;
+        double *basis = (double *)NULL;
+        if(dmat[p][k]) {
+          uint32_t drows = n_simp[p][k + 1u];
+          double *dcopy = (double *)malloc((size_t)drows * (size_t)dom * sizeof(double));
+          uint32_t *piv = (uint32_t *)malloc((size_t)dom * sizeof(uint32_t));
+          if(!dcopy || !piv) {
+            free(dcopy);
+            free(piv);
+            pages_ok = 0;
+            break;
+          }
+          memcpy(dcopy, dmat[p][k], (size_t)drows * (size_t)dom * sizeof(double));
+          uint32_t n_piv = ss_rref(dcopy, drows, dom, piv);
+          nullity = dom - n_piv;
+          if(nullity > 0u) {
+            basis = (double *)calloc((size_t)nullity * (size_t)dom, sizeof(double));
+            if(basis) ss_nullspace_fill(dcopy, dom, piv, n_piv, basis);
+          }
+          free(dcopy);
+          free(piv);
+          if(nullity > 0u && !basis) {
+            pages_ok = 0;
+            break;
+          }
+        } else {
+          basis = (double *)calloc((size_t)dom * (size_t)dom, sizeof(double));
+          if(basis) {
+            for(uint32_t i = 0u; i < dom; ++i) basis[(size_t)i * dom + i] = 1.0;
+          } else {
+            pages_ok = 0;
+            break;
+          }
+        }
+        if(nullity > 0u) {
+          double *psi = (double *)calloc((size_t)rows_t * (size_t)nullity, sizeof(double));
+          if(!psi) {
+            free(basis);
+            pages_ok = 0;
+            break;
+          }
+          const uint32_t *buk_t = chains + (size_t)off[p + 1u][k + 1u];
+          const uint32_t *buk_p = chains + (size_t)off[p][k];
+          double sign = ((k + 1u) & 1u) ? -1.0 : 1.0;
+          for(uint32_t r = 0u; r < rows_t && pages_ok; ++r) {
+            const uint32_t *sig = buk_t + (size_t)r * (k + 2u);
+            if(g_node_rank[sig[k]] != p) continue;
+            uint32_t facet[6];
+            for(uint32_t v = 0u; v <= k; ++v) facet[v] = sig[v];
+            uint32_t cidx = ss_chain_find(buk_p, dom, k + 1u, facet);
+            if(cidx >= dom) {
+              pages_ok = 0;
+              break;
+            }
+            for(uint32_t j = 0u; j < nullity; ++j) {
+              psi[(size_t)r * nullity + j] = sign * basis[(size_t)j * dom + cidx];
+            }
+          }
+          if(pages_ok) {
+            /* d_1 lands in d_0-cocycles of (p+1, k+1): verify
+             * d_0^{(k+1)} o Psi == 0, i.e. dmat[p+1][k+1] * Psi == 0. */
+            if(dmat[p + 1u][k + 1u]) {
+              uint32_t rows_out = n_simp[p + 1u][k + 2u];
+              for(uint32_t j = 0u; j < nullity; ++j) {
+                for(uint32_t t = 0u; t < rows_out; ++t) {
+                  double acc = 0.0;
+                  for(uint32_t r = 0u; r < rows_t; ++r) {
+                    acc += dmat[p + 1u][k + 1u][(size_t)t * rows_t + r] * psi[(size_t)r * nullity + j];
+                  }
+                  double a = acc < 0.0 ? -acc : acc;
+                  if(a > d1_coc_norm) d1_coc_norm = a;
+                }
+              }
+            }
+            /* rank of d_1 on cohomology = rank([Psi | Delta']) - rank(Delta'). */
+            uint32_t total_cols = nullity + dcols;
+            double *cat = (double *)calloc((size_t)rows_t * (size_t)total_cols, sizeof(double));
+            uint32_t *piv2 = (uint32_t *)malloc((size_t)total_cols * sizeof(uint32_t));
+            if(!cat || !piv2) {
+              free(cat);
+              free(piv2);
+              free(psi);
+              free(basis);
+              pages_ok = 0;
+              break;
+            }
+            for(uint32_t r = 0u; r < rows_t; ++r) {
+              for(uint32_t j = 0u; j < nullity; ++j) {
+                cat[(size_t)r * total_cols + j] = psi[(size_t)r * nullity + j];
+              }
+              for(uint32_t c = 0u; c < dcols; ++c) {
+                cat[(size_t)r * total_cols + nullity + c] =
+                    dmat[p + 1u][k][(size_t)r * dcols + c];
+              }
+            }
+            uint32_t rank_cat = ss_rref(cat, rows_t, total_cols, piv2);
+            uint32_t rank_delta = d0_rank[p + 1u][k];
+            out_spectral->d1_arrow_ranks[p][k] =
+                rank_cat > rank_delta ? rank_cat - rank_delta : 0u;
+            free(cat);
+            free(piv2);
+          }
+          free(psi);
+        }
+        free(basis);
+      }
+    }
+  }
+
+  /* E_1 and E_2 page dimensions with exact underflow guards. */
+  if(pages_ok) {
+    for(uint32_t p = 0u; p < SPECTRAL_FILTRATION_RANKS && pages_ok; ++p) {
+      for(uint32_t k = 0u; k < SPECTRAL_FILTRATION_RANKS && pages_ok; ++k) {
+        if(k <= p) {
+          uint32_t rank_out = (k + 1u <= p) ? d0_rank[p][k] : 0u;
+          uint32_t rank_in = (k >= 1u) ? d0_rank[p][k - 1u] : 0u;
+          if(rank_out <= n_simp[p][k] && rank_in <= n_simp[p][k] - rank_out) {
+            out_spectral->e1_dims[p][k] = n_simp[p][k] - rank_out - rank_in;
+          } else {
+            pages_ok = 0;
+          }
+        }
+        uint32_t h = out_spectral->e1_dims[p][k];
+        uint32_t out_rank =
+            (p + 1u < SPECTRAL_FILTRATION_RANKS) ? out_spectral->d1_arrow_ranks[p][k] : 0u;
+        uint32_t in_rank =
+            (p >= 1u && k >= 1u) ? out_spectral->d1_arrow_ranks[p - 1u][k - 1u] : 0u;
+        if(out_rank <= h && in_rank <= h - out_rank) {
+          out_spectral->e2_dims[p][k] = h - out_rank - in_rank;
+        } else {
+          pages_ok = 0;
+        }
+      }
+    }
+  }
+
+  /* Euler-characteristic invariance across pages: chi(E_r) == chi(N(C)). */
+  if(pages_ok) {
+    int32_t chi0 = 0, chi1 = 0, chi2 = 0;
+    for(uint32_t p = 0u; p < SPECTRAL_FILTRATION_RANKS; ++p) {
+      for(uint32_t k = 0u; k < SPECTRAL_FILTRATION_RANKS; ++k) {
+        int32_t sgn = ((k & 1u) == 0u) ? 1 : -1;
+        chi0 += (int32_t)out_spectral->e0_simplices[p][k] * sgn;
+        chi1 += (int32_t)out_spectral->e1_dims[p][k] * sgn;
+        chi2 += (int32_t)out_spectral->e2_dims[p][k] * sgn;
+      }
+    }
+    if(chi0 != g_euler_char || chi1 != g_euler_char || chi2 != g_euler_char) pages_ok = 0;
+    out_spectral->euler_e0 = chi0;
+    out_spectral->euler_e_inf = g_euler_char;
+    if(pages_ok) {
+      out_spectral->euler_e1 = chi1;
+      out_spectral->euler_e2 = chi2;
+      for(uint32_t p = 0u; p < SPECTRAL_FILTRATION_RANKS; ++p) {
+        double e1_mass = 0.0, e2_mass = 0.0;
+        for(uint32_t k = 0u; k < SPECTRAL_FILTRATION_RANKS; ++k) {
+          e1_mass += (double)out_spectral->e1_dims[p][k];
+          e2_mass += (double)out_spectral->e2_dims[p][k];
+        }
+        out_spectral->e2_derived_energy[p] = e2_mass;
+        out_spectral->e_inf_abutment_energy[p] = e1_mass;
+      }
+    }
+  }
+
+  out_spectral->derived_pages_computed = pages_ok ? 1 : 0;
+  out_spectral->derived_page_depth = pages_ok ? 2u : 0u;
+  out_spectral->differential_nilpotency_defect =
+      d0_sq_norm > d1_coc_norm ? d0_sq_norm : d1_coc_norm;
+
+  for(uint32_t p = 0u; p < SPECTRAL_FILTRATION_RANKS; ++p) {
+    for(uint32_t k = 0u; k < SPECTRAL_FILTRATION_RANKS; ++k) {
+      free(dmat[p][k]);
+      dmat[p][k] = (double *)NULL;
+    }
+  }
+  free(chains);
 }
 
 void ontology_spectral_sequence(const double *raw_fiber_counts,

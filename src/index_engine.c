@@ -2575,8 +2575,8 @@ void engine_topos_state(const OyezEngine *engine,
   /* Entropic Sinkhorn-Knopp Optimal Transport, Debiased Sinkhorn Divergence & Fisher-Rao Geodesic */
   ontology_sinkhorn_optimal_transport(f_src, f_dst, 0.75, &out_topos->sinkhorn_ot);
 
-  /* Experimental rank-filtered page summary.  This is not a constructed
-   * Grothendieck-Leray spectral sequence. */
+  /* Constructed rank-filtration spectral sequence (E_0/E_1/E_2 pages with
+   * exact d_0 and the connecting d_1) over the nerve of the topic poset. */
   ontology_rank_page_diagnostic(f_src, &out_topos->rank_page_diagnostics);
   out_topos->spectral_seq = out_topos->rank_page_diagnostics;
 

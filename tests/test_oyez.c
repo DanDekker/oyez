@@ -763,20 +763,45 @@ static void test_category_theory_and_ontology(void) {
     assert(c_err < 1e-12);
   }
 
-  /* Rank-filtered page diagnostic.  The historical spectral-sequence entry
-   * point remains an exact source alias, without claiming derived pages. */
+  /* Constructed rank-filtration spectral sequence.  The historical
+   * spectral-sequence entry point remains an exact source alias and now runs
+   * the same constructed E_0/E_1/E_2 pages. */
   RankPageDiagnostic spec_seq;
   SpectralSequenceState legacy_spec_seq;
   ontology_rank_page_diagnostic(raw, &spec_seq);
   ontology_spectral_sequence(raw, &legacy_spec_seq);
+  assert(spec_seq.derived_pages_computed == 1);
+  assert(spec_seq.derived_page_depth == 2u);
   assert(spec_seq.euler_e0 == 1);
   assert(spec_seq.euler_e1 == 1);
   assert(spec_seq.euler_e2 == 1);
   assert(spec_seq.euler_e_inf == 1);
   assert(spec_seq.differential_nilpotency_defect == 0.0);
-  assert(spec_seq.derived_pages_computed == 0);
   assert(spec_seq.e1_stratum_energy[0] > 0.0);
   assert(legacy_spec_seq.e1_stratum_energy[0] == spec_seq.e1_stratum_energy[0]);
+  assert(legacy_spec_seq.derived_pages_computed == 1);
+  assert(legacy_spec_seq.derived_page_depth == spec_seq.derived_page_depth);
+  assert(legacy_spec_seq.differential_nilpotency_defect ==
+         spec_seq.differential_nilpotency_defect);
+  /* E_0 buckets reproduce the nerve f-vector column by column. */
+  for(uint32_t k = 0; k < 6; ++k) {
+    uint32_t col = 0u;
+    for(uint32_t p = 0; p < SPECTRAL_FILTRATION_RANKS; ++p) {
+      col += spec_seq.e0_simplices[p][k];
+    }
+    assert(col == sheaf.nerve_f_vector[k]);
+  }
+  /* Page shape: no cochains above degree p in stratum p; E_2 is a subquotient
+   * of E_1; the top stratum carries no outgoing d_1. */
+  for(uint32_t p = 0; p < SPECTRAL_FILTRATION_RANKS; ++p) {
+    for(uint32_t k = 0; k < SPECTRAL_FILTRATION_RANKS; ++k) {
+      if(spec_seq.e1_dims[p][k] > 0u) assert(k <= p);
+      assert(spec_seq.e2_dims[p][k] <= spec_seq.e1_dims[p][k]);
+      if(p + 1u >= SPECTRAL_FILTRATION_RANKS) {
+        assert(spec_seq.d1_arrow_ranks[p][k] == 0u);
+      }
+    }
+  }
 
   /* Modal closure diagnostic: j(M) == j(v(A)) and M is below the target. */
   uint32_t q_m = 0, q_fib = 0, legacy_q_m = 0, legacy_q_fib = 0;
@@ -1215,7 +1240,11 @@ static void test_engine_search_and_categorical_endpoints(void) {
   assert(strstr(json.data, "\"rank_page_diagnostic\":{\"nerve_euler_characteristic\":1") != NULL);
   assert(strstr(json.data, "\"rank_strata\":[") != NULL);
   assert(strstr(json.data, "\"simplex_counts_by_rank\":[") != NULL);
-  assert(strstr(json.data, "\"derived_pages_computed\":false") != NULL);
+  assert(strstr(json.data, "\"derived_pages_computed\":true") != NULL);
+  assert(strstr(json.data, "\"derived_page_depth\":2") != NULL);
+  assert(strstr(json.data, "\"e1_page_dims\":[") != NULL);
+  assert(strstr(json.data, "\"e2_page_dims\":[") != NULL);
+  assert(strstr(json.data, "\"d1_arrow_ranks\":[") != NULL);
   assert(strstr(json.data, "\"spectral_sequence\":{\"deprecated\":true") != NULL);
   assert(strstr(json.data, "\"diagnostic_only\":true") != NULL);
   assert(strstr(json.data, "\"polynomial_functor_codesign\":") != NULL);
