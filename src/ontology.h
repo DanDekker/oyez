@@ -226,15 +226,22 @@ typedef struct {
 typedef struct {
   uint32_t rank_strata_masks[SPECTRAL_FILTRATION_RANKS]; /* Objects u in C of categorical height p in {0..5} */
   uint32_t e0_simplex_counts[SPECTRAL_FILTRATION_RANKS][4]; /* E_0^{p, k-p} filtered k-simplices at stratum p */
-  double e1_stratum_energy[SPECTRAL_FILTRATION_RANKS];   /* E_1 vertical fiber cohomology norm at stratum p */
-  double e2_derived_energy[SPECTRAL_FILTRATION_RANKS];   /* Heuristic neighboring-stratum variation */
-  double e_inf_abutment_energy[SPECTRAL_FILTRATION_RANKS]; /* Heuristic smoothed rank-page summary */
-  int32_t euler_e0;                                      /* Legacy page-shaped copy of chi(N(C)) */
-  int32_t euler_e1;                                      /* Legacy page-shaped copy of chi(N(C)) */
-  int32_t euler_e2;                                      /* Legacy page-shaped copy of chi(N(C)) */
-  int32_t euler_e_inf;                                   /* Legacy page-shaped copy of chi(N(C)) */
-  double differential_nilpotency_defect;                 /* Reserved legacy field; differentials are not computed */
-  int derived_pages_computed;                            /* Always false for this diagnostic */
+  double e1_stratum_energy[SPECTRAL_FILTRATION_RANKS];   /* Kan-weighted stratum signal norm (legacy scalar view) */
+  double e2_derived_energy[SPECTRAL_FILTRATION_RANKS];   /* Real E_2-page dimension mass at stratum p (heuristic fallback when pages are not constructed) */
+  double e_inf_abutment_energy[SPECTRAL_FILTRATION_RANKS]; /* Real E_1-page dimension mass at stratum p (upper-bounds its E_inf contribution) */
+  int32_t euler_e0;                                      /* chi(E_0) = alternating simplex count of N(C) */
+  int32_t euler_e1;                                      /* Computed chi(E_1): alternating sum of E_1 page dimensions */
+  int32_t euler_e2;                                      /* Computed chi(E_2): alternating sum of E_2 page dimensions */
+  int32_t euler_e_inf;                                   /* chi of the abutment H^*(N(C)) of the contractible nerve */
+  double differential_nilpotency_defect;                 /* max(||d_0 o d_0||_max, ||d_0 o (d_1 cocycle reps)||_max); exact 0 when pages verify */
+  int derived_pages_computed;                            /* True when E_1 and E_2 pages were fully constructed and verified */
+  /* Constructed spectral pages, indexed [stratum p][cochain degree k]; the
+   * standard complementary degree is q = k - p and d_r maps (p, k) -> (p+r, k+1). */
+  uint32_t e0_simplices[SPECTRAL_FILTRATION_RANKS][SPECTRAL_FILTRATION_RANKS]; /* k-simplices of categorical height exactly p */
+  uint32_t e1_dims[SPECTRAL_FILTRATION_RANKS][SPECTRAL_FILTRATION_RANKS];      /* dim E_1^{p,q} = dim H^k(stratum p, d_0) */
+  uint32_t e2_dims[SPECTRAL_FILTRATION_RANKS][SPECTRAL_FILTRATION_RANKS];      /* dim E_2^{p,q} = dim ker d_1 - dim im d_1 */
+  uint32_t d1_arrow_ranks[SPECTRAL_FILTRATION_RANKS][SPECTRAL_FILTRATION_RANKS]; /* rank of d_1: E_1^{p,q} -> E_1^{p+1,q} */
+  uint32_t derived_page_depth;                            /* Highest fully constructed page (2 => E_0, E_1, E_2) */
 } SpectralSequenceState;
 
 /* Honest name for the diagnostic above; the original typedef remains for
@@ -477,10 +484,12 @@ void ontology_modal_closure_diagnostic(uint32_t sub_a,
                                        uint32_t *out_intermediate,
                                        uint32_t *out_target,
                                        int *out_closure_matches);
-/* Deprecated source aliases; these diagnostics do not construct a spectral
- * sequence or a Quillen model-category factorization. */
+/* Source-compatibility alias: this entry point runs the constructed
+ * rank-filtration spectral sequence (see ontology_rank_page_diagnostic). */
 void ontology_spectral_sequence(const double *raw_fiber_counts,
                                 SpectralSequenceState *out_spectral);
+/* Deprecated source alias; this diagnostic does not define a Quillen
+ * model-category factorization. */
 void ontology_quillen_factorize(uint32_t sub_a,
                                 uint32_t sub_b,
                                 uint32_t *out_acyclic_cofib_m,

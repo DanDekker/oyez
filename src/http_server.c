@@ -153,6 +153,19 @@ static void serialize_ontology_score_map(Buffer *buf, const double *scores) {
   buffer_text(buf, "}");
 }
 
+static void serialize_rank_page_table(Buffer *buf,
+                                      const uint32_t table[SPECTRAL_FILTRATION_RANKS][SPECTRAL_FILTRATION_RANKS]) {
+  for(uint32_t p = 0; p < SPECTRAL_FILTRATION_RANKS; ++p) {
+    if(p > 0u) buffer_text(buf, ",");
+    buffer_text(buf, "[");
+    for(uint32_t k = 0; k < SPECTRAL_FILTRATION_RANKS; ++k) {
+      if(k > 0u) buffer_text(buf, ",");
+      buffer_format(buf, "%u", table[p][k]);
+    }
+    buffer_text(buf, "]");
+  }
+}
+
 static void serialize_rank_page_diagnostic(Buffer *buf, const SpectralSequenceState *rank) {
   buffer_format(buf, "{\"nerve_euler_characteristic\":%d,\"rank_strata\":[", rank->euler_e0);
   for(uint32_t p = 0; p < SPECTRAL_FILTRATION_RANKS; ++p) {
@@ -173,7 +186,8 @@ static void serialize_rank_page_diagnostic(Buffer *buf, const SpectralSequenceSt
                 "],\"stratum_signal_norm\":[%.4f,%.4f,%.4f,%.4f,%.4f,%.4f],"
                 "\"neighbor_variation\":[%.4f,%.4f,%.4f,%.4f,%.4f,%.4f],"
                 "\"smoothed_rank_energy\":[%.4f,%.4f,%.4f,%.4f,%.4f,%.4f],"
-                "\"derived_pages_computed\":%s,\"diagnostic_only\":true}",
+                "\"derived_pages_computed\":%s,\"diagnostic_only\":true,"
+                "\"derived_page_depth\":%u,\"e1_page_dims\":[",
                 rank->e1_stratum_energy[0], rank->e1_stratum_energy[1],
                 rank->e1_stratum_energy[2], rank->e1_stratum_energy[3],
                 rank->e1_stratum_energy[4], rank->e1_stratum_energy[5],
@@ -183,7 +197,14 @@ static void serialize_rank_page_diagnostic(Buffer *buf, const SpectralSequenceSt
                 rank->e_inf_abutment_energy[0], rank->e_inf_abutment_energy[1],
                 rank->e_inf_abutment_energy[2], rank->e_inf_abutment_energy[3],
                 rank->e_inf_abutment_energy[4], rank->e_inf_abutment_energy[5],
-                rank->derived_pages_computed ? "true" : "false");
+                rank->derived_pages_computed ? "true" : "false",
+                rank->derived_page_depth);
+  serialize_rank_page_table(buf, rank->e1_dims);
+  buffer_text(buf, "],\"e2_page_dims\":[");
+  serialize_rank_page_table(buf, rank->e2_dims);
+  buffer_text(buf, "],\"d1_arrow_ranks\":[");
+  serialize_rank_page_table(buf, rank->d1_arrow_ranks);
+  buffer_text(buf, "]}");
 }
 
 static void serialize_article_with_query(Buffer *buf,
@@ -1258,7 +1279,8 @@ static int handle_topos(ServerContext *ctx,
                   "\"e1_stratum_energy\":[%.4f,%.4f,%.4f,%.4f,%.4f,%.4f],"
                   "\"e2_derived_energy\":[%.4f,%.4f,%.4f,%.4f,%.4f,%.4f],"
                   "\"e_inf_abutment_energy\":[%.4f,%.4f,%.4f,%.4f,%.4f,%.4f],"
-                  "\"derived_pages_computed\":false,\"diagnostic_only\":true},"
+                  "\"derived_pages_computed\":%s,\"diagnostic_only\":true,"
+                  "\"derived_page_depth\":%u},"
                   "\"polynomial_functor_codesign\":{\"root_poly_px\":%.4f,\"root_codesign_lens\":%.4f},"
                   "\"ricci_curvature\":{\"gauss_bonnet_total\":%.6f,\"gauss_bonnet_defect\":%.6e,"
                   "\"forman_mean_curvature\":%.4f,\"ollivier_mean_curvature\":%.4f,"
@@ -1300,6 +1322,8 @@ static int handle_topos(ServerContext *ctx,
                   topos.rank_page_diagnostics.e_inf_abutment_energy[3],
                   topos.rank_page_diagnostics.e_inf_abutment_energy[4],
                   topos.rank_page_diagnostics.e_inf_abutment_energy[5],
+                  topos.rank_page_diagnostics.derived_pages_computed ? "true" : "false",
+                  topos.rank_page_diagnostics.derived_page_depth,
                   topos.polynomial_functor_px[ONTO_ROOT],
                   topos.polynomial_codesign_lens[ONTO_ROOT],
                   topos.ricci_curv.gauss_bonnet_total,

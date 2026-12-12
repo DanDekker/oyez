@@ -67,7 +67,9 @@ The topic ontology is a finite poset, not an object-level lattice. When a pair h
 
 ### Category API compatibility
 
-The accurate v1 names are `order`, `subobject_classifier`, `cocone_convolution`, `modal_closure_diagnostic`, `rank_page_diagnostic`, and the appliance `consistency_status`/`checks_*` fields. Deprecated `lattice`, `subobject_classifier_omega`, `day_convolution`, `quillen_model_factorization`, `spectral_sequence`, generic appliance `status`, and theorem-named appliance fields remain as response aliases for existing clients. Deprecated objects carry `deprecated: true` where their shape permits it; `status_deprecated` marks the scalar status alias.
+The accurate v1 names are `order`, `subobject_classifier`, `cocone_convolution`, `modal_closure_diagnostic`, `rank_page_diagnostic`, and the appliance `consistency_status`/`checks_*` fields. Deprecated `lattice`, `subobject_classifier_omega`, `day_convolution`, `quillen_model_factorization`, generic appliance `status`, and theorem-named appliance fields remain as response aliases for existing clients. Deprecated objects carry `deprecated: true` where their shape permits it; `status_deprecated` marks the scalar status alias.
+
+`rank_page_diagnostic` constructs the rank-filtration spectral sequence of the nerve cochain complex. The `e1_page_dims`, `e2_page_dims`, and `d1_arrow_ranks` tables carry the derived pages and connecting-homomorphism ranks indexed by `[stratum p][cochain degree k]`, with `derived_pages_computed` true and `derived_page_depth` 2 when every page verified: `d_0^2 = 0`, `d_1` landing in cocycles, and Euler-characteristic invariance `chi(E_0) = chi(E_1) = chi(E_2) = chi(N(C))`. The `spectral_sequence` alias reports the same constructed object.
 
 The CLI likewise prints `consistency_checks` and `max_numerical_residual` first, followed by the deprecated `theorems_verified` and `max_numerical_defect` aliases for scripts written against earlier output.
 
